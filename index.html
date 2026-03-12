@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FUTBIN进化监控</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#0ea5e9',
+                        secondary: '#10b981',
+                        accent: '#f97316',
+                        dark: {
+                            100: '#1e293b',
+                            200: '#0f172a',
+                            300: '#020617'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .card-hover {
+            transition: all 0.3s;
+        }
+        .card-hover:hover {
+            box-shadow: 0 10px 40px rgba(14, 165, 233, 0.15);
+            border-color: rgba(14, 165, 233, 0.5);
+        }
+        .new-tag {
+            background: linear-gradient(135deg, #f97316, #ea580c);
+            color: white;
+            font-size: 10px;
+            font-weight: bold;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-left: 8px;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        .bg-grid {
+            background-size: 30px 30px;
+            background-image: linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+                            linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 6px;
+        }
+        .status-dot.active {
+            background: #10b981;
+            box-shadow: 0 0 8px #10b981;
+            animation: blink 1.5s infinite;
+        }
+        .status-dot.inactive {
+            background: #6b7280;
+        }
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .evolution-card {
+            background: linear-gradient(135deg, rgba(30, 41, 59, 0.8), rgba(15, 23, 42, 0.9));
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 12px;
+            transition: all 0.3s;
+        }
+        .evolution-card:hover {
+            transform: translateY(-2px);
+            border-color: rgba(14, 165, 233, 0.5);
+            box-shadow: 0 8px 30px rgba(14, 165, 233, 0.2);
+        }
+        .loading-spinner {
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            border-top: 3px solid #0ea5e9;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-dark-300 text-gray-200 min-h-screen bg-grid">
+    <div class="container mx-auto px-4 py-8 max-w-6xl">
+        <!-- 头部 -->
+        <header class="mb-8">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <h1 class="text-3xl font-bold text-white flex items-center">
+                        <i class="fa fa-futbol-o text-primary mr-3"></i>
+                        FUTBIN进化监控
+                    </h1>
+                    <p class="text-gray-400 mt-2">每天凌晨2:30自动抓取带有NEW标签的进化信息</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="bg-dark-100 border border-gray-700 rounded-lg px-4 py-2">
+                        <div class="text-xs text-gray-400">监控状态</div>
+                        <div class="flex items-center mt-1">
+                            <span class="status-dot active" id="status-dot"></span>
+                            <span class="text-sm font-medium" id="status-text">运行中</span>
+                        </div>
+                    </div>
+                    <button id="check-now-btn" class="bg-primary hover:bg-primary/90 text-white px-5 py-2 rounded-lg flex items-center transition-colors">
+                        <i class="fa fa-refresh mr-2"></i>
+                        立即检查
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- 状态卡片 -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+            <div class="bg-dark-200 border border-gray-700 rounded-lg p-4 card-hover">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="text-xs text-gray-400">上次检查</div>
+                        <div class="text-lg font-semibold mt-1" id="last-check">--</div>
+                    </div>
+                    <i class="fa fa-clock-o text-2xl text-primary/50"></i>
+                </div>
+            </div>
+            <div class="bg-dark-200 border border-gray-700 rounded-lg p-4 card-hover">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="text-xs text-gray-400">下次检查</div>
+                        <div class="text-lg font-semibold mt-1" id="next-check">02:30</div>
+                    </div>
+                    <i class="fa fa-calendar text-2xl text-secondary/50"></i>
+                </div>
+            </div>
+            <div class="bg-dark-200 border border-gray-700 rounded-lg p-4 card-hover">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="text-xs text-gray-400">今日发现</div>
+                        <div class="text-lg font-semibold mt-1" id="today-count">0</div>
+                    </div>
+                    <i class="fa fa-star text-2xl text-accent/50"></i>
+                </div>
+            </div>
+            <div class="bg-dark-200 border border-gray-700 rounded-lg p-4 card-hover">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="text-xs text-gray-400">历史总数</div>
+                        <div class="text-lg font-semibold mt-1" id="total-count">0</div>
+                    </div>
+                    <i class="fa fa-database text-2xl text-purple-500/50"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- 最新发现 -->
+            <div class="lg:col-span-1">
+                <div class="bg-dark-200 border border-gray-700 rounded-lg p-5 h-full card-hover">
+                    <h2 class="text-xl font-bold text-white mb-4 flex items-center">
+                        <i class="fa fa-bolt text-accent mr-2"></i>
+                        最新发现
+                    </h2>
+                    <div id="new-list" class="space-y-3">
+                        <div class="text-center py-8 text-gray-500">
+                            <i class="fa fa-inbox text-4xl mb-3"></i>
+                            <p>暂无新进化</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 历史记录 -->
+            <div class="lg:col-span-2">
+                <div class="bg-dark-200 border border-gray-700 rounded-lg p-5 h-full card-hover">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-bold text-white flex items-center">
+                            <i class="fa fa-history text-primary mr-2"></i>
+                            历史记录
+                        </h2>
+                        <div class="flex items-center gap-2">
+                            <select id="filter-select" class="bg-dark-100 border border-gray-600 rounded px-3 py-1.5 text-sm">
+                                <option value="all">全部</option>
+                                <option value="today">今天</option>
+                                <option value="week">本周</option>
+                            </select>
+                            <button id="export-btn" class="bg-dark-100 hover:bg-dark-100/80 text-sm px-3 py-1.5 rounded border border-gray-700">
+                                <i class="fa fa-download mr-1"></i> 导出
+                            </button>
+                            <button id="clear-btn" class="bg-dark-100 hover:bg-dark-100/80 text-sm px-3 py-1.5 rounded border border-gray-700">
+                                <i class="fa fa-trash mr-1"></i> 清空
+                            </button>
+                        </div>
+                    </div>
+                    <div id="history-list" class="space-y-2 max-h-96 overflow-y-auto">
+                        <div class="text-center py-8 text-gray-500">
+                            <i class="fa fa-archive text-4xl mb-3"></i>
+                            <p>暂无历史记录</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 日志区域 -->
+        <div class="mt-6 bg-dark-200 border border-gray-700 rounded-lg p-5 card-hover">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-bold text-white flex items-center">
+                    <i class="fa fa-terminal text-secondary mr-2"></i>
+                    运行日志
+                </h2>
+                <button id="clear-log-btn" class="text-sm text-gray-400 hover:text-white">
+                    <i class="fa fa-eraser mr-1"></i> 清空日志
+                </button>
+            </div>
+            <div id="log-container" class="bg-dark-300 rounded-lg p-4 font-mono text-sm max-h-48 overflow-y-auto">
+                <div class="text-gray-500">[系统] 页面已加载，等待初始化...</div>
+            </div>
+        </div>
+
+        <!-- 手动输入区域 -->
+        <div class="mt-6 bg-dark-200 border border-gray-700 rounded-lg p-5 card-hover">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-bold text-white flex items-center">
+                    <i class="fa fa-paste text-purple-400 mr-2"></i>
+                    手动解析（代理失败时使用）
+                </h2>
+                <button id="toggle-manual-btn" class="text-sm text-gray-400 hover:text-white">
+                    <i class="fa fa-chevron-down mr-1"></i> 展开
+                </button>
+            </div>
+            <div id="manual-section" class="hidden">
+                <p class="text-sm text-gray-400 mb-3">
+                    如果自动抓取失败，请打开 <a href="https://www.futbin.com/evolutions" target="_blank" class="text-primary hover:underline">FUTBIN进化页面</a>，
+                    右键查看网页源代码，复制全部内容粘贴到下方：
+                </p>
+                <textarea id="manual-input" class="w-full bg-dark-300 border border-gray-600 rounded-lg p-3 text-sm font-mono text-gray-300 h-32 resize-y" placeholder="粘贴FUTBIN进化页面的HTML源代码..."></textarea>
+                <div class="flex justify-end mt-3">
+                    <button id="parse-manual-btn" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm">
+                        <i class="fa fa-search mr-1"></i> 解析内容
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 底部 -->
+        <footer class="mt-8 text-center text-sm text-gray-500">
+            <p>数据来源: <a href="https://www.futbin.com/evolutions" target="_blank" class="text-primary hover:underline">FUTBIN</a></p>
+        </footer>
+    </div>
+
+    <script>
+        const CONFIG = {
+            TARGET_HOUR: 2,
+            TARGET_MINUTE: 30,
+            FUTBIN_URL: 'https://www.futbin.com/evolutions',
+            FUTTO_API_URL: 'https://api.fut.to/26/evolutions.json',
+            CORS_PROXIES: [
+                { url: 'https://corsproxy.io/?', encode: true },
+                { url: 'https://api.allorigins.win/raw?url=', encode: true },
+                { url: 'https://cors.bridged.cc/', encode: true },
+                { url: 'https://crossorigin.me/', encode: false },
+                { url: 'https://thingproxy.freeboard.io/fetch/', encode: true },
+                { url: 'https://corsproxy.org/?', encode: true }
+            ],
+            STORAGE_KEY: 'futbin_evo_history',
+            LOG_KEY: 'futbin_evo_logs'
+        };
+
+        let history = [];
+        let logs = [];
+        let isChecking = false;
+        let currentProxyIndex = 0;
+
+        const elements = {
+            lastCheck: document.getElementById('last-check'),
+            nextCheck: document.getElementById('next-check'),
+            todayCount: document.getElementById('today-count'),
+            totalCount: document.getElementById('total-count'),
+            newList: document.getElementById('new-list'),
+            historyList: document.getElementById('history-list'),
+            logContainer: document.getElementById('log-container'),
+            checkNowBtn: document.getElementById('check-now-btn'),
+            filterSelect: document.getElementById('filter-select'),
+            exportBtn: document.getElementById('export-btn'),
+            clearBtn: document.getElementById('clear-btn'),
+            clearLogBtn: document.getElementById('clear-log-btn'),
+            statusDot: document.getElementById('status-dot'),
+            statusText: document.getElementById('status-text')
+        };
+
+        function init() {
+            loadHistory();
+            loadLogs();
+            updateUI();
+            startScheduler();
+            bindEvents();
+            addLog('系统', '监控服务已启动');
+            addLog('系统', `下次检查时间: 今天 ${CONFIG.TARGET_HOUR.toString().padStart(2, '0')}:${CONFIG.TARGET_MINUTE.toString().padStart(2, '0')}`);
+        }
+
+        function loadHistory() {
+            try {
+                const saved = localStorage.getItem(CONFIG.STORAGE_KEY);
+                if (saved) {
+                    history = JSON.parse(saved);
+                }
+            } catch (e) {
+                history = [];
+            }
+        }
+
+        function saveHistory() {
+            localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(history));
+        }
+
+        function loadLogs() {
+            try {
+                const saved = localStorage.getItem(CONFIG.LOG_KEY);
+                if (saved) {
+                    logs = JSON.parse(saved);
+                    renderLogs();
+                }
+            } catch (e) {
+                logs = [];
+            }
+        }
+
+        function saveLogs() {
+            const recentLogs = logs.slice(-100);
+            localStorage.setItem(CONFIG.LOG_KEY, JSON.stringify(recentLogs));
+        }
+
+        function addLog(type, message) {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('zh-CN', { hour12: false });
+            const dateStr = now.toLocaleDateString('zh-CN');
+            const log = { type, message, time: timeStr, date: dateStr, timestamp: now.getTime() };
+            logs.push(log);
+            saveLogs();
+            renderLog(log);
+        }
+
+        function renderLog(log) {
+            const div = document.createElement('div');
+            const typeColors = {
+                '系统': 'text-blue-400',
+                '抓取': 'text-green-400',
+                '错误': 'text-red-400',
+                '发现': 'text-yellow-400'
+            };
+            div.className = typeColors[log.type] || 'text-gray-400';
+            div.textContent = `[${log.time}] [${log.type}] ${log.message}`;
+            elements.logContainer.appendChild(div);
+            elements.logContainer.scrollTop = elements.logContainer.scrollHeight;
+        }
+
+        function renderLogs() {
+            elements.logContainer.innerHTML = '';
+            logs.slice(-50).forEach(log => renderLog(log));
+        }
+
+        function updateUI() {
+            const today = new Date().toLocaleDateString('zh-CN');
+            const todayItems = history.filter(item => item.date === today);
+            
+            elements.todayCount.textContent = todayItems.length;
+            elements.totalCount.textContent = history.length;
+            
+            const lastCheck = localStorage.getItem('last_check_time');
+            if (lastCheck) {
+                elements.lastCheck.textContent = lastCheck;
+            }
+            
+            renderNewList(todayItems);
+            renderHistoryList();
+        }
+
+        function renderNewList(items) {
+            if (items.length === 0) {
+                elements.newList.innerHTML = `
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fa fa-inbox text-4xl mb-3"></i>
+                        <p>暂无新进化</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            elements.newList.innerHTML = items.slice(0, 5).map(item => `
+                <div class="evolution-card">
+                    <div class="flex items-start justify-between">
+                        <div class="flex-1">
+                            <div class="font-semibold text-white flex items-center">
+                                ${item.name}
+                                <span class="new-tag">NEW</span>
+                            </div>
+                            <div class="text-xs text-gray-400 mt-1">${item.time}</div>
+                        </div>
+                        <a href="${item.url}" target="_blank" class="text-primary hover:text-primary/80 text-sm">
+                            <i class="fa fa-external-link"></i>
+                        </a>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderHistoryList() {
+            const filter = elements.filterSelect.value;
+            let filtered = [...history];
+            
+            const today = new Date().toLocaleDateString('zh-CN');
+            const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toLocaleDateString('zh-CN');
+            
+            if (filter === 'today') {
+                filtered = history.filter(item => item.date === today);
+            } else if (filter === 'week') {
+                filtered = history.filter(item => {
+                    const itemDate = new Date(item.timestamp);
+                    return itemDate >= new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+                });
+            }
+            
+            if (filtered.length === 0) {
+                elements.historyList.innerHTML = `
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fa fa-archive text-4xl mb-3"></i>
+                        <p>暂无历史记录</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            elements.historyList.innerHTML = filtered.map(item => `
+                <div class="flex items-center justify-between bg-dark-100 rounded-lg p-3 hover:bg-dark-100/80 transition-colors">
+                    <div class="flex items-center gap-3">
+                        <span class="new-tag">NEW</span>
+                        <div>
+                            <div class="font-medium text-white">${item.name}</div>
+                            <div class="text-xs text-gray-400">${item.date} ${item.time}</div>
+                        </div>
+                    </div>
+                    <a href="${item.url}" target="_blank" class="text-primary hover:text-primary/80">
+                        <i class="fa fa-external-link"></i>
+                    </a>
+                </div>
+            `).join('');
+        }
+
+        async function fetchWithProxy(url) {
+            for (let i = 0; i < CONFIG.CORS_PROXIES.length; i++) {
+                const proxyIndex = (currentProxyIndex + i) % CONFIG.CORS_PROXIES.length;
+                const proxyConfig = CONFIG.CORS_PROXIES[proxyIndex];
+                const proxyUrl = proxyConfig.encode 
+                    ? proxyConfig.url + encodeURIComponent(url) 
+                    : proxyConfig.url + url;
+                try {
+                    addLog('抓取', `尝试代理 ${proxyIndex + 1}/${CONFIG.CORS_PROXIES.length}`);
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 15000);
+                    
+                    const response = await fetch(proxyUrl, {
+                        signal: controller.signal,
+                        mode: 'cors',
+                        headers: {
+                            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+                        }
+                    });
+                    clearTimeout(timeoutId);
+                    
+                    if (response.ok) {
+                        currentProxyIndex = proxyIndex;
+                        addLog('抓取', `代理 ${proxyIndex + 1} 连接成功`);
+                        return await response.text();
+                    } else {
+                        addLog('错误', `代理 ${proxyIndex + 1} 返回状态: ${response.status}`);
+                    }
+                } catch (e) {
+                    if (e.name === 'AbortError') {
+                        addLog('错误', `代理 ${proxyIndex + 1} 超时`);
+                    } else {
+                        addLog('错误', `代理 ${proxyIndex + 1} 失败: ${e.message}`);
+                    }
+                }
+            }
+            throw new Error('所有代理均失败，请检查网络连接或稍后重试');
+        }
+
+        async function checkEvolutions() {
+            if (isChecking) {
+                addLog('系统', '已有检查任务在进行中');
+                return;
+            }
+            
+            isChecking = true;
+            elements.checkNowBtn.disabled = true;
+            elements.checkNowBtn.innerHTML = '<span class="loading-spinner mr-2"></span>检查中...';
+            elements.statusDot.className = 'status-dot';
+            elements.statusDot.style.background = '#f97316';
+            elements.statusText.textContent = '检查中';
+            
+            addLog('抓取', '开始抓取FUTBIN进化页面...');
+            
+            try {
+                // 并行执行FUTBIN页面抓取和FUTTO API获取
+                const [html, futtoData] = await Promise.all([
+                    fetchWithProxy(CONFIG.FUTBIN_URL),
+                    fetchFuttoEvolutions()
+                ]);
+                
+                addLog('抓取', `成功获取页面内容 (${html.length} 字符)`);
+                
+                // 解析FUTBIN页面
+                const futbinEvolutions = parseHtmlContent(html);
+                
+                // 合并结果
+                const allEvolutions = [...futbinEvolutions];
+                
+                if (futtoData && futtoData.new && futtoData.new.length > 0) {
+                    addLog('抓取', `从FUTTO API获取到 ${futtoData.new.length} 个进化ID`);
+                    // 这里可以根据进化ID进一步处理，比如构建完整的进化信息
+                }
+                
+                const now = new Date();
+                const checkTime = now.toLocaleTimeString('zh-CN', { hour12: false });
+                localStorage.setItem('last_check_time', checkTime);
+                elements.lastCheck.textContent = checkTime;
+                
+            } catch (error) {
+                addLog('错误', `抓取失败: ${error.message}`);
+                addLog('系统', '请尝试使用"手动解析"功能');
+            }
+            
+            isChecking = false;
+            elements.checkNowBtn.disabled = false;
+            elements.checkNowBtn.innerHTML = '<i class="fa fa-refresh mr-2"></i>立即检查';
+            elements.statusDot.className = 'status-dot active';
+            elements.statusText.textContent = '运行中';
+        }
+
+        async function fetchFuttoEvolutions() {
+            try {
+                addLog('抓取', '尝试从FUTTO API获取进化数据...');
+                const response = await fetchWithProxy(CONFIG.FUTTO_API_URL);
+                const data = JSON.parse(response);
+                addLog('抓取', '成功获取FUTTO API数据');
+                return data;
+            } catch (error) {
+                addLog('错误', `FUTTO API抓取失败: ${error.message}`);
+                return null;
+            }
+        }
+
+        function showNotification(evolutions) {
+            if ('Notification' in window && Notification.permission === 'granted') {
+                new Notification('发现新进化!', {
+                    body: `发现 ${evolutions.length} 个新进化: ${evolutions.map(e => e.name).join(', ')}`,
+                    icon: 'https://www.futbin.com/favicon.ico'
+                });
+            }
+        }
+
+        function startScheduler() {
+            function checkTime() {
+                const now = new Date();
+                const hours = now.getHours();
+                const minutes = now.getMinutes();
+                
+                if (hours === CONFIG.TARGET_HOUR && minutes === CONFIG.TARGET_MINUTE) {
+                    const lastCheckDate = localStorage.getItem('last_check_date');
+                    const today = now.toLocaleDateString('zh-CN');
+                    
+                    if (lastCheckDate !== today) {
+                        addLog('系统', '到达定时检查时间，开始抓取...');
+                        localStorage.setItem('last_check_date', today);
+                        checkEvolutions();
+                    }
+                }
+            }
+            
+            setInterval(checkTime, 60000);
+            checkTime();
+        }
+
+        function bindEvents() {
+            elements.checkNowBtn.addEventListener('click', checkEvolutions);
+            
+            elements.filterSelect.addEventListener('change', renderHistoryList);
+            
+            elements.exportBtn.addEventListener('click', () => {
+                const data = JSON.stringify(history, null, 2);
+                const blob = new Blob([data], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `futbin-evolutions-${new Date().toISOString().split('T')[0]}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                addLog('系统', '数据已导出');
+            });
+            
+            elements.clearBtn.addEventListener('click', () => {
+                if (confirm('确定要清空所有历史记录吗?')) {
+                    history = [];
+                    saveHistory();
+                    updateUI();
+                    addLog('系统', '历史记录已清空');
+                }
+            });
+            
+            elements.clearLogBtn.addEventListener('click', () => {
+                logs = [];
+                saveLogs();
+                elements.logContainer.innerHTML = '<div class="text-gray-500">[系统] 日志已清空</div>';
+            });
+            
+            const toggleManualBtn = document.getElementById('toggle-manual-btn');
+            const manualSection = document.getElementById('manual-section');
+            const parseManualBtn = document.getElementById('parse-manual-btn');
+            const manualInput = document.getElementById('manual-input');
+            
+            toggleManualBtn.addEventListener('click', () => {
+                const isHidden = manualSection.classList.contains('hidden');
+                manualSection.classList.toggle('hidden');
+                toggleManualBtn.innerHTML = isHidden 
+                    ? '<i class="fa fa-chevron-up mr-1"></i> 收起'
+                    : '<i class="fa fa-chevron-down mr-1"></i> 展开';
+            });
+            
+            parseManualBtn.addEventListener('click', () => {
+                const html = manualInput.value.trim();
+                if (!html) {
+                    addLog('错误', '请先粘贴页面内容');
+                    return;
+                }
+                addLog('系统', '开始手动解析...');
+                parseHtmlContent(html);
+                manualInput.value = '';
+            });
+            
+            if ('Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission();
+            }
+        }
+
+        function parseHtmlContent(html) {
+            try {
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(html, 'text/html');
+                
+                const newEvolutions = [];
+                
+                const selectors = [
+                    'a[href*="/evolutions/"]',
+                    '.evolution-card a',
+                    '.evo-card a',
+                    '[class*="evolution"] a',
+                    '[class*="evo"] a'
+                ];
+                
+                let foundLinks = new Set();
+                
+                selectors.forEach(selector => {
+                    const links = doc.querySelectorAll(selector);
+                    links.forEach(link => {
+                        const href = link.getAttribute('href');
+                        if (href && href.includes('/evolutions/') && !foundLinks.has(href)) {
+                            foundLinks.add(href);
+                            
+                            const parent = link.closest('[class*="card"], [class*="item"], li, div') || link.parentElement;
+                            const text = link.textContent.trim() || parent.textContent.trim();
+                            
+                            const hasNew = text.toLowerCase().includes('new') || 
+                                          parent.querySelector('[class*="new"], [class*="badge"]') ||
+                                          parent.textContent.toLowerCase().includes('new');
+                            
+                            if (hasNew && text.length > 2 && text.length < 200) {
+                                const name = text.replace(/new/gi, '').replace(/NEW/g, '').trim();
+                                const url = href.startsWith('http') ? href : `https://www.futbin.com${href}`;
+                                
+                                if (name && !history.some(h => h.name === name) && !newEvolutions.some(e => e.name === name)) {
+                                    newEvolutions.push({ name, url });
+                                }
+                            }
+                        }
+                    });
+                });
+                
+                addLog('抓取', `找到 ${foundLinks.size} 个进化链接，其中 ${newEvolutions.length} 个带有NEW标签`);
+                
+                if (newEvolutions.length > 0) {
+                    const now = new Date();
+                    const dateStr = now.toLocaleDateString('zh-CN');
+                    const timeStr = now.toLocaleTimeString('zh-CN', { hour12: false });
+                    
+                    newEvolutions.forEach(evo => {
+                        history.unshift({
+                            ...evo,
+                            date: dateStr,
+                            time: timeStr,
+                            timestamp: now.getTime()
+                        });
+                        addLog('发现', `新进化: ${evo.name}`);
+                    });
+                    
+                    saveHistory();
+                    showNotification(newEvolutions);
+                    updateUI();
+                } else {
+                    addLog('系统', '未发现新的进化');
+                }
+                
+                return newEvolutions;
+                
+            } catch (error) {
+                addLog('错误', `解析失败: ${error.message}`);
+                return [];
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
