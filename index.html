@@ -171,9 +171,14 @@
             <!-- 最新发现 -->
             <div class="lg:col-span-1">
                 <div class="bg-dark-200 border border-gray-700 rounded-lg p-5 h-full card-hover">
-                    <h2 class="text-xl font-bold text-white mb-4 flex items-center">
-                        <i class="fa fa-bolt text-accent mr-2"></i>
-                        最新发现
+                    <h2 class="text-xl font-bold text-white mb-4 flex items-center justify-between">
+                        <div class="flex items-center">
+                            <i class="fa fa-bolt text-accent mr-2"></i>
+                            最新发现
+                        </div>
+                        <button id="export-new-btn" class="bg-dark-100 hover:bg-dark-100/80 text-sm px-3 py-1.5 rounded border border-gray-700 flex items-center gap-1">
+                            <i class="fa fa-download"></i> 导出
+                        </button>
                     </h2>
                     <div id="new-list" class="space-y-3 max-h-[600px] overflow-y-auto pr-2">
                         <div class="text-center py-8 text-gray-500">
@@ -302,6 +307,7 @@
             checkNowBtn: document.getElementById('check-now-btn'),
             filterSelect: document.getElementById('filter-select'),
             exportBtn: document.getElementById('export-btn'),
+            exportNewBtn: document.getElementById('export-new-btn'),
             clearBtn: document.getElementById('clear-btn'),
             clearLogBtn: document.getElementById('clear-log-btn'),
             statusDot: document.getElementById('status-dot'),
@@ -406,7 +412,7 @@
                 return;
             }
             
-            elements.newList.innerHTML = items.slice(0, 5).map(item => `
+            elements.newList.innerHTML = items.map(item => `
                 <div class="evolution-card">
                     <div class="flex items-start justify-between">
                         <div class="flex-1">
@@ -434,9 +440,9 @@
                 btn.addEventListener('click', function() {
                     const name = this.getAttribute('data-name');
                     navigator.clipboard.writeText(name).then(() => {
-                        this.innerHTML = '<i class="fa fa-check"></i>';
+                        this.innerHTML = '<i class="fa fa-check"></i><span>已复制</span>';
                         setTimeout(() => {
-                            this.innerHTML = '<i class="fa fa-copy"></i>';
+                            this.innerHTML = '<i class="fa fa-copy"></i><span>复制</span>';
                         }, 1000);
                     });
                 });
@@ -808,6 +814,26 @@
                 logs = [];
                 saveLogs();
                 elements.logContainer.innerHTML = '<div class="text-gray-500">[系统] 日志已清空</div>';
+            });
+            
+            elements.exportNewBtn.addEventListener('click', () => {
+                const today = new Date().toLocaleDateString('zh-CN');
+                const todayItems = history.filter(item => item.date === today);
+                
+                if (todayItems.length === 0) {
+                    addLog('系统', '暂无最新发现可导出');
+                    return;
+                }
+                
+                const textContent = todayItems.map(item => item.name).join('\n');
+                const blob = new Blob([textContent], { type: 'text/plain' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `futbin-new-evolutions-${today.replace(/\//g, '-')}.txt`;
+                a.click();
+                URL.revokeObjectURL(url);
+                addLog('系统', '最新发现已导出');
             });
             
             const toggleManualBtn = document.getElementById('toggle-manual-btn');
