@@ -141,7 +141,7 @@
                 <div class="flex items-center justify-between">
                     <div>
                         <div class="text-xs text-gray-400">下次检查</div>
-                        <div class="text-lg font-semibold mt-1" id="next-check">02:30</div>
+                        <div class="text-lg font-semibold mt-1" id="next-check">次日 02:30</div>
                     </div>
                     <i class="fa fa-calendar text-2xl text-secondary/50"></i>
                 </div>
@@ -174,7 +174,7 @@
                     <h2 class="text-xl font-bold text-white mb-4 flex items-center justify-between">
                         <div class="flex items-center">
                             <i class="fa fa-bolt text-accent mr-2"></i>
-                            最新发现
+                            今日最新发现
                         </div>
                         <button id="export-new-btn" class="bg-dark-100 hover:bg-dark-100/80 text-sm px-3 py-1.5 rounded border border-gray-700 flex items-center gap-1">
                             <i class="fa fa-download"></i> 导出
@@ -439,10 +439,11 @@
             document.querySelectorAll('.copy-btn').forEach(btn => {
                 btn.addEventListener('click', function() {
                     const name = this.getAttribute('data-name');
+                    const originalContent = this.innerHTML;
                     navigator.clipboard.writeText(name).then(() => {
                         this.innerHTML = '<i class="fa fa-check"></i><span>已复制</span>';
                         setTimeout(() => {
-                            this.innerHTML = '<i class="fa fa-copy"></i><span>复制</span>';
+                            this.innerHTML = originalContent;
                         }, 1000);
                     });
                 });
@@ -502,10 +503,11 @@
             document.querySelectorAll('.copy-btn').forEach(btn => {
                 btn.addEventListener('click', function() {
                     const name = this.getAttribute('data-name');
+                    const originalContent = this.innerHTML;
                     navigator.clipboard.writeText(name).then(() => {
-                        this.innerHTML = '<i class="fa fa-check"></i>';
+                        this.innerHTML = '<i class="fa fa-check"></i><span>已复制</span>';
                         setTimeout(() => {
-                            this.innerHTML = '<i class="fa fa-copy"></i>';
+                            this.innerHTML = originalContent;
                         }, 1000);
                     });
                 });
