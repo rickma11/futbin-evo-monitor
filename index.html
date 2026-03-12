@@ -268,6 +268,7 @@
             TARGET_HOUR: 2,
             TARGET_MINUTE: 30,
             FUTBIN_URL: 'https://www.futbin.com/evolutions',
+            FUTBIN_URL_ALTERNATIVE: 'https://www.futbin.com/26/evolutions',
             FUTTO_API_URL: 'https://api.fut.to/26/evolutions.json',
             CORS_PROXIES: [
                 { url: 'https://corsproxy.io/?', encode: true },
@@ -275,7 +276,11 @@
                 { url: 'https://cors.bridged.cc/', encode: true },
                 { url: 'https://crossorigin.me/', encode: false },
                 { url: 'https://thingproxy.freeboard.io/fetch/', encode: true },
-                { url: 'https://corsproxy.org/?', encode: true }
+                { url: 'https://corsproxy.org/?', encode: true },
+                { url: 'https://api.codetabs.com/v1/proxy/?quest=', encode: true },
+                { url: 'https://proxy.cors.sh/', encode: true },
+                { url: 'https://cors-anywhere.herokuapp.com/', encode: false },
+                { url: 'https://proxy.consumet.org/', encode: true }
             ],
             STORAGE_KEY: 'futbin_evo_history',
             LOG_KEY: 'futbin_evo_logs'
@@ -405,18 +410,36 @@
                 <div class="evolution-card">
                     <div class="flex items-start justify-between">
                         <div class="flex-1">
-                            <div class="font-semibold text-white flex items-center">
+                            <div class="font-semibold text-white flex items-center gap-2">
                                 ${item.name}
                                 <span class="new-tag">NEW</span>
                             </div>
                             <div class="text-xs text-gray-400 mt-1">${item.time}</div>
                         </div>
-                        <a href="${item.url}" target="_blank" class="text-primary hover:text-primary/80 text-sm">
-                            <i class="fa fa-external-link"></i>
-                        </a>
+                        <div class="flex items-center gap-2">
+                            <button class="copy-btn bg-dark-200 hover:bg-dark-300 text-white px-3 py-1 rounded text-sm transition-colors" data-name="${item.name}">
+                                <i class="fa fa-copy mr-1"></i> 复制
+                            </button>
+                            <a href="${item.url}" target="_blank" class="text-primary hover:text-primary/80 text-sm">
+                                <i class="fa fa-external-link"></i>
+                            </a>
+                        </div>
                     </div>
                 </div>
             `).join('');
+            
+            // 添加复制按钮事件
+            document.querySelectorAll('.copy-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const name = this.getAttribute('data-name');
+                    navigator.clipboard.writeText(name).then(() => {
+                        this.innerHTML = '<i class="fa fa-check"></i>';
+                        setTimeout(() => {
+                            this.innerHTML = '<i class="fa fa-copy"></i>';
+                        }, 1000);
+                    });
+                });
+            });
         }
 
         function renderHistoryList() {
@@ -454,11 +477,29 @@
                             <div class="text-xs text-gray-400">${item.date} ${item.time}</div>
                         </div>
                     </div>
-                    <a href="${item.url}" target="_blank" class="text-primary hover:text-primary/80">
-                        <i class="fa fa-external-link"></i>
-                    </a>
+                    <div class="flex items-center gap-2">
+                        <button class="copy-btn bg-dark-200 hover:bg-dark-300 text-white px-3 py-1 rounded text-sm transition-colors" data-name="${item.name}">
+                            <i class="fa fa-copy mr-1"></i> 复制
+                        </button>
+                        <a href="${item.url}" target="_blank" class="text-primary hover:text-primary/80">
+                            <i class="fa fa-external-link"></i>
+                        </a>
+                    </div>
                 </div>
             `).join('');
+            
+            // 添加复制按钮事件
+            document.querySelectorAll('.copy-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const name = this.getAttribute('data-name');
+                    navigator.clipboard.writeText(name).then(() => {
+                        this.innerHTML = '<i class="fa fa-check"></i>';
+                        setTimeout(() => {
+                            this.innerHTML = '<i class="fa fa-copy"></i>';
+                        }, 1000);
+                    });
+                });
+            });
         }
 
         async function fetchWithProxy(url) {
@@ -516,23 +557,106 @@
             addLog('抓取', '开始抓取FUTBIN进化页面...');
             
             try {
-                // 并行执行FUTBIN页面抓取和FUTTO API获取
-                const [html, futtoData] = await Promise.all([
-                    fetchWithProxy(CONFIG.FUTBIN_URL),
-                    fetchFuttoEvolutions()
-                ]);
+                // 先尝试主URL
+                let html = await fetchWithProxy(CONFIG.FUTBIN_URL);
                 
-                addLog('抓取', `成功获取页面内容 (${html.length} 字符)`);
+                // 检查是否是重定向页面或VPN广告
+                if (html.includes('Redirecting...') || html.includes('redirect') || html.includes('VPN') || html.includes('hidemy.name')) {
+                    addLog('抓取', '主URL重定向或被VPN广告拦截，尝试备用URL...');
+                    html = await fetchWithProxy(CONFIG.FUTBIN_URL_ALTERNATIVE);
+                }
                 
-                // 解析FUTBIN页面
-                const futbinEvolutions = parseHtmlContent(html);
-                
-                // 合并结果
-                const allEvolutions = [...futbinEvolutions];
-                
-                if (futtoData && futtoData.new && futtoData.new.length > 0) {
-                    addLog('抓取', `从FUTTO API获取到 ${futtoData.new.length} 个进化ID`);
-                    // 这里可以根据进化ID进一步处理，比如构建完整的进化信息
+                // 再次检查备用URL是否也被拦截
+                if (html.includes('VPN') || html.includes('hidemy.name')) {
+                    addLog('抓取', '备用URL也被VPN广告拦截，尝试直接使用FUTTO API...');
+                    // 直接从FUTTO API获取数据
+                    const futtoData = await fetchFuttoEvolutions();
+                    if (futtoData && futtoData.new && futtoData.new.length > 0) {
+                        addLog('抓取', `从FUTTO API获取到 ${futtoData.new.length} 个进化ID`);
+                        const apiEvolutions = await fetchFuttoEvolutionDetails(futtoData.new);
+                        
+                        if (apiEvolutions.length > 0) {
+                            addLog('抓取', `从API获取到 ${apiEvolutions.length} 个新进化`);
+                            
+                            const now = new Date();
+                            const dateStr = now.toLocaleDateString('zh-CN');
+                            const timeStr = now.toLocaleTimeString('zh-CN', { hour12: false });
+                            
+                            apiEvolutions.forEach(evo => {
+                                if (!history.some(h => h.name === evo.name)) {
+                                    history.unshift({
+                                        ...evo,
+                                        date: dateStr,
+                                        time: timeStr,
+                                        timestamp: now.getTime()
+                                    });
+                                    addLog('发现', `新进化: ${evo.name}`);
+                                }
+                            });
+                            
+                            saveHistory();
+                            showNotification(apiEvolutions);
+                            updateUI();
+                        } else {
+                            addLog('系统', 'FUTTO API也被VPN广告拦截，无法获取进化数据');
+                            addLog('系统', '请尝试使用"手动解析"功能');
+                        }
+                    } else {
+                        addLog('系统', 'FUTTO API也被VPN广告拦截，无法获取进化数据');
+                        addLog('系统', '请尝试使用"手动解析"功能');
+                    }
+                } else {
+                    // 获取FUTTO API数据
+                    const futtoData = await fetchFuttoEvolutions();
+                    
+                    addLog('抓取', `成功获取页面内容 (${html.length} 字符)`);
+                    
+                    // 解析FUTBIN页面
+                    const futbinEvolutions = parseHtmlContent(html);
+                    
+                    // 处理FUTTO API数据
+                    if (futtoData && futtoData.new && futtoData.new.length > 0) {
+                        addLog('抓取', `从FUTTO API获取到 ${futtoData.new.length} 个进化ID`);
+                        
+                        // 从FUTTO API获取进化名称
+                        const apiEvolutions = await fetchFuttoEvolutionDetails(futtoData.new);
+                        
+                        // 合并结果
+                        const allEvolutions = [...futbinEvolutions, ...apiEvolutions];
+                        
+                        // 去重
+                        const uniqueEvolutions = [];
+                        const seenNames = new Set();
+                        
+                        allEvolutions.forEach(evo => {
+                            if (!seenNames.has(evo.name) && !history.some(h => h.name === evo.name)) {
+                                seenNames.add(evo.name);
+                                uniqueEvolutions.push(evo);
+                            }
+                        });
+                        
+                        if (uniqueEvolutions.length > 0) {
+                            addLog('抓取', `从API获取到 ${uniqueEvolutions.length} 个新进化`);
+                            
+                            const now = new Date();
+                            const dateStr = now.toLocaleDateString('zh-CN');
+                            const timeStr = now.toLocaleTimeString('zh-CN', { hour12: false });
+                            
+                            uniqueEvolutions.forEach(evo => {
+                                history.unshift({
+                                    ...evo,
+                                    date: dateStr,
+                                    time: timeStr,
+                                    timestamp: now.getTime()
+                                });
+                                addLog('发现', `新进化: ${evo.name}`);
+                            });
+                            
+                            saveHistory();
+                            showNotification(uniqueEvolutions);
+                            updateUI();
+                        }
+                    }
                 }
                 
                 const now = new Date();
@@ -556,12 +680,58 @@
             try {
                 addLog('抓取', '尝试从FUTTO API获取进化数据...');
                 const response = await fetchWithProxy(CONFIG.FUTTO_API_URL);
+                
+                // 检查返回内容是否是JSON
+                if (response.startsWith('<')) {
+                    addLog('错误', 'FUTTO API返回HTML而不是JSON，可能被VPN广告拦截');
+                    return null;
+                }
+                
                 const data = JSON.parse(response);
                 addLog('抓取', '成功获取FUTTO API数据');
                 return data;
             } catch (error) {
                 addLog('错误', `FUTTO API抓取失败: ${error.message}`);
                 return null;
+            }
+        }
+        
+        async function fetchFuttoEvolutionDetails(evolutionIds) {
+            try {
+                addLog('抓取', `尝试获取 ${evolutionIds.length} 个进化的详细信息...`);
+                
+                const evolutions = [];
+                
+                for (const evolutionId of evolutionIds) {
+                    try {
+                        const evolutionUrl = `https://api.fut.to/26/evolutions/${evolutionId}.json`;
+                        const response = await fetchWithProxy(evolutionUrl);
+                        
+                        // 检查返回内容是否是JSON
+                        if (response.startsWith('<')) {
+                            addLog('错误', `进化 ${evolutionId} 详情返回HTML而不是JSON，可能被VPN广告拦截`);
+                            continue;
+                        }
+                        
+                        const data = JSON.parse(response);
+                        
+                        if (data && data.name) {
+                            evolutions.push({
+                                name: data.name,
+                                url: `https://www.futbin.com/26/evolutions/${evolutionId}`
+                            });
+                            addLog('发现', `从API获取进化: ${data.name}`);
+                        }
+                    } catch (error) {
+                        addLog('错误', `获取进化 ${evolutionId} 详情失败: ${error.message}`);
+                    }
+                }
+                
+                addLog('抓取', `成功获取 ${evolutions.length} 个进化的详细信息`);
+                return evolutions;
+            } catch (error) {
+                addLog('错误', `获取进化详情失败: ${error.message}`);
+                return [];
             }
         }
 
@@ -664,43 +834,58 @@
                 
                 const newEvolutions = [];
                 
-                const selectors = [
-                    'a[href*="/evolutions/"]',
-                    '.evolution-card a',
-                    '.evo-card a',
-                    '[class*="evolution"] a',
-                    '[class*="evo"] a'
-                ];
+                // 添加调试信息
+                addLog('抓取', '开始解析页面内容...');
+                
+                // 查找所有进化链接
+                const evolutionLinks = doc.querySelectorAll('a[href*="/evolutions/"]');
+                addLog('抓取', `找到 ${evolutionLinks.length} 个进化链接`);
                 
                 let foundLinks = new Set();
                 
-                selectors.forEach(selector => {
-                    const links = doc.querySelectorAll(selector);
-                    links.forEach(link => {
-                        const href = link.getAttribute('href');
-                        if (href && href.includes('/evolutions/') && !foundLinks.has(href)) {
-                            foundLinks.add(href);
+                evolutionLinks.forEach(link => {
+                    const href = link.getAttribute('href');
+                    if (href && !foundLinks.has(href)) {
+                        foundLinks.add(href);
+                        
+                        // 检查是否有new标签
+                        const hasNew = link.querySelector('.evolution-badge.positive, .evolution-badge.bold.positive');
+                        
+                        if (hasNew) {
+                            // 提取进化名称
+                            let name = '';
+                            const nameElement = link.querySelector('.xs-font.text-center, [class*="text"]');
+                            if (nameElement) {
+                                name = nameElement.textContent.trim();
+                            } else {
+                                // 尝试从整个链接文本中提取
+                                name = link.textContent.trim();
+                            }
                             
-                            const parent = link.closest('[class*="card"], [class*="item"], li, div') || link.parentElement;
-                            const text = link.textContent.trim() || parent.textContent.trim();
+                            // 移除new相关文本
+                            name = name.replace(/new/gi, '').replace(/NEW/g, '').trim();
+                            // 移除多余的空白字符
+                            name = name.replace(/\s+/g, ' ').trim();
                             
-                            const hasNew = text.toLowerCase().includes('new') || 
-                                          parent.querySelector('[class*="new"], [class*="badge"]') ||
-                                          parent.textContent.toLowerCase().includes('new');
+                            const url = href.startsWith('http') ? href : `https://www.futbin.com${href}`;
                             
-                            if (hasNew && text.length > 2 && text.length < 200) {
-                                const name = text.replace(/new/gi, '').replace(/NEW/g, '').trim();
-                                const url = href.startsWith('http') ? href : `https://www.futbin.com${href}`;
-                                
-                                if (name && !history.some(h => h.name === name) && !newEvolutions.some(e => e.name === name)) {
+                            // 过滤无效名称
+                            if (name && name.length > 2 && name.length < 200) {
+                                // 检查是否已存在
+                                if (!history.some(h => h.name === name) && !newEvolutions.some(e => e.name === name)) {
                                     newEvolutions.push({ name, url });
+                                    addLog('发现', `检测到新进化: ${name}`);
                                 }
                             }
                         }
-                    });
+                    }
                 });
                 
                 addLog('抓取', `找到 ${foundLinks.size} 个进化链接，其中 ${newEvolutions.length} 个带有NEW标签`);
+                
+                // 添加页面结构调试信息
+                addLog('抓取', `页面标题: ${doc.title}`);
+                addLog('抓取', `页面链接数: ${doc.querySelectorAll('a').length}`);
                 
                 if (newEvolutions.length > 0) {
                     const now = new Date();
@@ -722,6 +907,12 @@
                     updateUI();
                 } else {
                     addLog('系统', '未发现新的进化');
+                    
+                    // 保存原始HTML用于调试
+                    if (evolutionLinks.length > 0) {
+                        localStorage.setItem('last_html', html.substring(0, 5000)); // 保存前5000字符
+                        addLog('系统', '已保存页面HTML前5000字符用于调试');
+                    }
                 }
                 
                 return newEvolutions;
